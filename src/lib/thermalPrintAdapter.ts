@@ -76,6 +76,10 @@ declare global {
         copies: number
       ) => boolean | { ok: boolean; error?: string };
     };
+    Capacitor?: {
+      getPlatform?: () => string;
+      isNativePlatform?: () => boolean;
+    };
   }
 }
 
@@ -302,9 +306,16 @@ export function downloadEscPosReceiptBin(job: ThermalPrintJob): void {
   URL.revokeObjectURL(url);
 }
 
-function isAndroidUserAgent(): boolean {
+export function isAndroidPlatform(): boolean {
+  if (typeof window !== 'undefined' && window.Capacitor?.getPlatform?.() === 'android') {
+    return true;
+  }
   if (typeof navigator === 'undefined') return false;
   return /android/i.test(navigator.userAgent);
+}
+
+export function getDefaultPaperSizeForPlatform(): PaperSize {
+  return isAndroidPlatform() ? '58mm' : '80mm';
 }
 
 export const ElectronUsbAdapter: ThermalPrintAdapter = {
@@ -438,7 +449,7 @@ export const AndroidRawBtAdapter: ThermalPrintAdapter = {
   recommendedPaper: '58 mm (32 cols)',
   isSilent: false,
   description: 'Abre el enlace rawbt: con comandos ESC/POS para impresoras Bluetooth en Android.',
-  isAvailable: () => isAndroidUserAgent() && !AndroidBluetoothApkAdapter.isAvailable(),
+  isAvailable: () => isAndroidPlatform() && !AndroidBluetoothApkAdapter.isAvailable(),
   print: async (job) => {
     const href = buildRawBtHref(job);
     const link = document.createElement('a');
@@ -493,8 +504,13 @@ export function getPrintAdaptersStatus() {
 }
 
 export function getRecommendedPrintAdapter(): ThermalPrintAdapter {
-  const silent = THERMAL_PRINT_ADAPTERS.find((a) => a.isSilent && a.isAvailable());
-  if (silent) return silent;
+  if (isAndroidPlatform()) {
+    if (AndroidBluetoothApkAdapter.isAvailable()) return AndroidBluetoothApkAdapter;
+    if (AndroidRawBtAdapter.isAvailable()) return AndroidRawBtAdapter;
+    return BrowserPrintAdapter;
+  }
+  if (ElectronUsbAdapter.isAvailable()) return ElectronUsbAdapter;
+  if (QzTrayAdapter.isAvailable()) return QzTrayAdapter;
   return BrowserPrintAdapter;
 }
 
