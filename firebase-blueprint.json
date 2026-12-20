@@ -1,0 +1,522 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and default workspace reference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "defaultBusinessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "defaultBusinessId", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Business workspace configuration and ticket settings.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "categoryMode": { "type": "string", "enum": ["abarrotes", "ferreteria", "mixto", "otros"] },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "taxRate": { "type": "number" },
+        "ticketHeader": { "type": "string", "maxLength": 200 },
+        "ticketFooter": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "logoDataUrl": { "type": "string", "maxLength": 150000 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "categoryMode", "currency", "taxRate", "ticketHeader", "ticketFooter", "address", "phone", "ownerId", "createdAt", "updatedAt"]
+    },
+    "BusinessMember": {
+      "title": "BusinessMember",
+      "description": "Authorized team member and RBAC role assignment inside a business.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "gerente", "cajero", "almacenista"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "businessId", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "BusinessInvite": {
+      "title": "BusinessInvite",
+      "description": "Invitation granting a verified email address a role in a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "gerente", "cajero", "almacenista"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "businessName", "email", "role", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory item with barcode, pricing, stock levels, and business category.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "sku": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategory": { "type": "string", "maxLength": 60 },
+        "unit": { "type": "string", "enum": ["pza", "kg", "gr", "lt", "mt", "caja", "paq", "bulto", "par"] },
+        "costPrice": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "wholesalePrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "supplier": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "barcode", "sku", "name", "category", "unit", "costPrice", "salePrice", "stock", "minStock", "supplier", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Completed or cancelled point-of-sale transaction and receipt data.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "cashSessionId": { "type": "string", "maxLength": 128 },
+        "cashierUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "paymentMethod": { "type": "string", "enum": ["efectivo", "tarjeta", "transferencia", "fiado", "mixto"] },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "subtotal": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "changeAmount": { "type": "number" },
+        "itemCount": { "type": "number" },
+        "items": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "isDelivery": { "type": "boolean" },
+        "deliveryFee": { "type": "number" },
+        "deliveryAddress": { "type": "string", "maxLength": 240 },
+        "deliveryCustomerName": { "type": "string", "maxLength": 120 },
+        "deliveryCustomerPhone": { "type": "string", "maxLength": 40 },
+        "cancelledAt": { "type": "string", "maxLength": 40 },
+        "cancelledByUid": { "type": "string", "maxLength": 128 },
+        "cancelledByName": { "type": "string", "maxLength": 100 },
+        "cancelReason": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["completada", "cancelada"] },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "folio", "cashSessionId", "cashierUid", "cashierName", "paymentMethod", "subtotal", "taxAmount", "discountAmount", "total", "amountPaid", "changeAmount", "itemCount", "items", "notes", "status", "dateKey", "createdAt", "updatedAt"]
+    },
+    "CashSession": {
+      "title": "CashSession",
+      "description": "Cash register shift with opening float, totals, count, and reconciliation.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["abierta", "cerrada"] },
+        "openedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "openedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "openingAmount": { "type": "number" },
+        "expectedCash": { "type": "number" },
+        "countedCash": { "type": "number" },
+        "difference": { "type": "number" },
+        "totalSalesCash": { "type": "number" },
+        "totalSalesCard": { "type": "number" },
+        "totalSalesTransfer": { "type": "number" },
+        "totalSalesFiado": { "type": "number" },
+        "totalSalesCount": { "type": "number" },
+        "totalDeposits": { "type": "number" },
+        "totalWithdrawals": { "type": "number" },
+        "closedByUid": { "type": "string", "maxLength": 128 },
+        "closedByName": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "status", "openedByUid", "openedByName", "openingAmount", "expectedCash", "countedCash", "difference", "totalSalesCash", "totalSalesCard", "totalSalesTransfer", "totalSalesCount", "totalDeposits", "totalWithdrawals", "closedByUid", "closedByName", "notes", "openedAt", "closedAt", "updatedAt"]
+    },
+    "CashMovement": {
+      "title": "CashMovement",
+      "description": "Cash register deposit or withdrawal entry during an open shift.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["entrada", "salida"] },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "sessionId", "type", "amount", "reason", "userUid", "userName", "createdAt"]
+    },
+    "BackupRecord": {
+      "title": "BackupRecord",
+      "description": "Metadata snapshot tracking automatic and manual cloud backups.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "productCount": { "type": "number" },
+        "saleCount": { "type": "number" },
+        "totalSalesAmount": { "type": "number" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "source": { "type": "string", "enum": ["automatico", "manual"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "label", "productCount", "saleCount", "totalSalesAmount", "createdByUid", "createdByName", "source", "createdAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Independent membership plan, status, expiration, and module permissions per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "plan": { "type": "string", "enum": ["basico", "estandar", "pro", "empresarial", "personalizado"] },
+        "status": { "type": "string", "enum": ["activa", "prueba", "por_vencer", "vencida", "suspendida"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "trialDays": { "type": "number" },
+        "expiresAt": { "type": "string", "maxLength": 20 },
+        "monthlyPrice": { "type": "number" },
+        "maxDevices": { "type": "number" },
+        "features": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "businessId", "email", "displayName", "plan", "status", "expiresAt", "monthlyPrice", "maxDevices", "features", "notes", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Saved per-user thermal printer, ticket styling, tone, and barcode reader settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paperSize": { "type": "string", "enum": ["58mm", "80mm", "a4", "etiqueta_50x25"] },
+        "fontSize": { "type": "string", "enum": ["pequeno", "normal", "grande", "extra_grande"] },
+        "fontFamily": { "type": "string", "enum": ["mono", "sans"] },
+        "printTone": { "type": "string", "enum": ["suave", "normal", "oscuro", "ultra_oscuro"] },
+        "boldAll": { "type": "boolean" },
+        "printToneSound": { "type": "string", "enum": ["silencio", "bip_corto", "doble_bip", "exito"] },
+        "copies": { "type": "number" },
+        "autoCut": { "type": "boolean" },
+        "openDrawer": { "type": "boolean" },
+        "showBusinessMeta": { "type": "boolean" },
+        "showBarcodeFolio": { "type": "boolean" },
+        "selectedDriverId": { "type": "string", "maxLength": 64 },
+        "scannerMode": { "type": "string", "enum": ["hid", "serial", "camara"] },
+        "scannerSuffix": { "type": "string", "enum": ["enter", "tab", "ninguno"] },
+        "scannerPrefixStrip": { "type": "string", "maxLength": 20 },
+        "scannerBurstMs": { "type": "number" },
+        "scannerAutoAdd": { "type": "boolean" },
+        "scanTone": { "type": "string", "enum": ["bip_agudo", "doble_bip", "campana", "suave", "silencio"] },
+        "soundVolume": { "type": "number" },
+        "vibrateOnScan": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "businessId", "paperSize", "fontSize", "fontFamily", "printTone", "boldAll", "printToneSound", "copies", "autoCut", "openDrawer", "showBusinessMeta", "showBarcodeFolio", "selectedDriverId", "scannerMode", "scannerSuffix", "scannerPrefixStrip", "scannerBurstMs", "scannerAutoAdd", "scanTone", "soundVolume", "vibrateOnScan", "updatedAt"]
+    },
+    "CategoryRecord": {
+      "title": "CategoryRecord",
+      "description": "Custom, renamed, or soft-deleted product category inside a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "active", "createdAt", "updatedAt"]
+    },
+    "SystemAdminRecord": {
+      "title": "SystemAdminRecord",
+      "description": "Global system administrator granted by the primary super admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "grantedBy", "createdAt"]
+    },
+    "PaymentTerminal": {
+      "title": "PaymentTerminal",
+      "description": "Configured card payment terminal / datáfono and sync state inside a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "provider": { "type": "string", "enum": ["mercadopago", "clip", "stripe_terminal", "square", "sumup", "zettle", "verifone", "ingenico", "generico_usb"] },
+        "connectionType": { "type": "string", "enum": ["nube_api", "bluetooth", "usb_serial", "wifi_lan"] },
+        "deviceId": { "type": "string", "maxLength": 80 },
+        "endpointUrl": { "type": "string", "maxLength": 240 },
+        "merchantRef": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["conectada", "sincronizando", "desconectada", "error"] },
+        "autoSyncSales": { "type": "boolean" },
+        "lastSyncAt": { "type": "string", "maxLength": 40 },
+        "lastError": { "type": "string", "maxLength": 200 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "provider", "connectionType", "deviceId", "endpointUrl", "merchantRef", "status", "autoSyncSales", "lastSyncAt", "lastError", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TerminalTransaction": {
+      "title": "TerminalTransaction",
+      "description": "Synchronized card payment transaction linked to a sale and payment terminal.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "terminalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "terminalName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "provider": { "type": "string", "enum": ["mercadopago", "clip", "stripe_terminal", "square", "sumup", "zettle", "verifone", "ingenico", "generico_usb"] },
+        "saleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "status": { "type": "string", "enum": ["aprobado", "pendiente_sync", "rechazado", "cancelado"] },
+        "authCode": { "type": "string", "maxLength": 40 },
+        "cardLast4": { "type": "string", "maxLength": 4 },
+        "cardBrand": { "type": "string", "maxLength": 30 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "terminalId", "terminalName", "provider", "saleId", "folio", "amount", "currency", "status", "authCode", "cardLast4", "cardBrand", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TaxServiceConfig": {
+      "title": "TaxServiceConfig",
+      "description": "Business tax authority and electronic invoicing integration metadata (no secrets).",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enabled": { "type": "boolean" },
+        "country": { "type": "string", "enum": ["MX", "CO", "PE", "CL", "AR", "EC", "ES", "OTRO"] },
+        "authority": { "type": "string", "enum": ["SAT", "DIAN", "SUNAT", "SII", "AFIP", "SRI", "AEAT", "PERSONALIZADO"] },
+        "pacProvider": { "type": "string", "maxLength": 80 },
+        "environment": { "type": "string", "enum": ["pruebas", "produccion"] },
+        "taxId": { "type": "string", "maxLength": 40 },
+        "legalName": { "type": "string", "maxLength": 160 },
+        "fiscalRegime": { "type": "string", "maxLength": 120 },
+        "postalCode": { "type": "string", "maxLength": 20 },
+        "defaultTaxRate": { "type": "number" },
+        "autoIssueInvoice": { "type": "boolean" },
+        "invoiceSeries": { "type": "string", "maxLength": 16 },
+        "nextFolio": { "type": "number" },
+        "apiEndpoint": { "type": "string", "maxLength": 240 },
+        "clientIdPublic": { "type": "string", "maxLength": 120 },
+        "connectionStatus": { "type": "string", "enum": ["no_configurado", "configurado", "error"] },
+        "lastTestedAt": { "type": "string", "maxLength": 40 },
+        "lastSyncAt": { "type": "string", "maxLength": 40 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "enabled", "country", "authority", "pacProvider", "environment", "taxId", "legalName", "fiscalRegime", "postalCode", "defaultTaxRate", "autoIssueInvoice", "invoiceSeries", "nextFolio", "apiEndpoint", "clientIdPublic", "connectionStatus", "lastTestedAt", "lastSyncAt", "updatedBy", "updatedAt"]
+    },
+    "TaxDocument": {
+      "title": "TaxDocument",
+      "description": "Electronic invoice / tax receipt queue entry linked to a completed sale.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "saleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "series": { "type": "string", "maxLength": 16 },
+        "authority": { "type": "string", "enum": ["SAT", "DIAN", "SUNAT", "SII", "AFIP", "SRI", "AEAT", "PERSONALIZADO"] },
+        "environment": { "type": "string", "enum": ["pruebas", "produccion"] },
+        "customerTaxId": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "subtotal": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "status": { "type": "string", "enum": ["pendiente_envio", "enviada", "timbrada", "error", "cancelada"] },
+        "externalUuid": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "saleId", "folio", "series", "authority", "environment", "customerTaxId", "customerName", "customerEmail", "subtotal", "taxAmount", "total", "currency", "status", "externalUuid", "notes", "dateKey", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer directory record with WhatsApp phone, address, purchase totals, and pending fiado balance.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "creditLimit": { "type": "number" },
+        "pendingBalance": { "type": "number" },
+        "totalPurchases": { "type": "number" },
+        "purchaseCount": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "phone", "address", "notes", "creditLimit", "pendingBalance", "totalPurchases", "purchaseCount", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CustomerPayment": {
+      "title": "CustomerPayment",
+      "description": "Customer credit payment (abono) applied against pending fiado balance.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["efectivo", "tarjeta", "transferencia"] },
+        "cashSessionId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "customerId", "customerName", "amount", "paymentMethod", "cashSessionId", "notes", "createdByUid", "createdByName", "createdAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Simple Kardex inventory entry for supplier purchases, shrinkage/mermas, and manual stock adjustments.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["entrada_compra", "merma", "ajuste_positivo", "ajuste_negativo"] },
+        "quantity": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "supplier": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "productId", "productName", "type", "quantity", "previousStock", "newStock", "unitCost", "supplier", "reason", "createdByUid", "createdByName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile for each authenticated user."
+    },
+    "/businessInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/BusinessInvite" },
+      "description": "Pending and accepted team invitations keyed by inviteId."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Business workspace root document."
+    },
+    "/businesses/{businessId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/BusinessMember" },
+      "description": "RBAC team membership and role definitions."
+    },
+    "/businesses/{businessId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Product inventory catalog for the business."
+    },
+    "/businesses/{businessId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Sales transactions and receipt line items."
+    },
+    "/businesses/{businessId}/cashSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CashSession" },
+      "description": "Cash register shift records."
+    },
+    "/businesses/{businessId}/cashMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/CashMovement" },
+      "description": "Deposits and withdrawals during a cash session."
+    },
+    "/businesses/{businessId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupRecord" },
+      "description": "Automatic and manual cloud backup log entries."
+    },
+    "/businesses/{businessId}/memberships/{memberUid}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Independent membership plan, status, and module flags per user."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/SystemAdminRecord" },
+      "description": "Global system administrators managed by the primary super admin."
+    },
+    "/businesses/{businessId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryRecord" },
+      "description": "Editable and removable product categories per business."
+    },
+    "/businesses/{businessId}/userSettings/{settingUid}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Saved per-user thermal printer, tone, and barcode reader preferences."
+    },
+    "/businesses/{businessId}/paymentTerminals/{terminalId}": {
+      "schema": { "$ref": "#/entities/PaymentTerminal" },
+      "description": "Connected payment terminals and sync status per business."
+    },
+    "/businesses/{businessId}/terminalTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/TerminalTransaction" },
+      "description": "Card terminal payment synchronization records linked to sales."
+    },
+    "/businesses/{businessId}/taxConfig/{configId}": {
+      "schema": { "$ref": "#/entities/TaxServiceConfig" },
+      "description": "Tax authority / electronic invoicing configuration metadata (no secrets)."
+    },
+    "/businesses/{businessId}/taxDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/TaxDocument" },
+      "description": "Electronic invoice and tax reporting queue per business."
+    },
+    "/businesses/{businessId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory and pending fiado credit balances."
+    },
+    "/businesses/{businessId}/customerPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/CustomerPayment" },
+      "description": "Customer fiado payments (abonos) log."
+    },
+    "/businesses/{businessId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Simple Kardex log of merchandise entries, shrinkage, and adjustments."
+    }
+  }
+}

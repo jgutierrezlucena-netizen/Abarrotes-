@@ -1,0 +1,6 @@
+{
+  "name": "CajaNube POS",
+  "description": "Sistema de punto de venta e inventario para negocios (abarrotes, ferretería y más) con escáner de códigos de barra, impresión de tickets, control de caja, reportes Excel y PDF, multiusuario con roles, sincronización en tiempo real en la nube y modo offline.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
