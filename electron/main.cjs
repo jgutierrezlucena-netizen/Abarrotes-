@@ -110,7 +110,13 @@ function createMainWindow() {
   return mainWindow;
 }
 
-const gotSingleInstanceLock = app.requestSingleInstanceLock();
+app.setName('CajaNube POS');
+app.setPath('userData', path.join(app.getPath('appData'), 'CajaNube POS'));
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.cajanube.pos');
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock({ appId: 'com.cajanube.pos' });
 
 if (!gotSingleInstanceLock) {
   app.quit();
