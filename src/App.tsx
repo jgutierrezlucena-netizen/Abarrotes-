@@ -41,6 +41,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { ReportsView } from './components/ReportsView';
 import { SettingsView } from './components/SettingsView';
 import { TeamRolesView } from './components/TeamRolesView';
+import { UpdateBanner } from './components/UpdateBanner';
 import { VerifyEmailScreen } from './components/VerifyEmailScreen';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -826,7 +827,7 @@ function CajaNubeApp() {
   // Loading state
   if (!authReady || bootLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+      <div className="h-full bg-slate-50 flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3 text-slate-600">
           <div className="w-10 h-10 rounded-xl bg-teal-700 text-white flex items-center justify-center">
             <Barcode className="w-5 h-5" />
@@ -862,7 +863,7 @@ function CajaNubeApp() {
 
   if (!business || !currentMember) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+      <div className="h-full bg-slate-50 flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3 text-slate-600">
           <RefreshCw className="w-6 h-6 animate-spin text-teal-700" />
           <p className="text-sm font-medium">Sincronizando tu negocio...</p>
@@ -873,7 +874,7 @@ function CajaNubeApp() {
 
   if (!currentMember.active) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+      <div className="h-full bg-slate-50 flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 text-center space-y-3">
           <h1 className="text-lg font-semibold text-slate-900">Acceso suspendido</h1>
           <p className="text-sm text-slate-600">
@@ -921,7 +922,7 @@ function CajaNubeApp() {
   };
 
   return (
-    <div className="min-h-screen h-dvh bg-slate-50 flex flex-col lg:flex-row overflow-hidden">
+    <div className="h-full bg-slate-50 flex flex-col lg:flex-row overflow-hidden">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-[240px] bg-slate-900 text-slate-300 flex-col shrink-0 no-print">
         <div className="h-14 px-5 flex items-center gap-2.5 border-b border-slate-800">
@@ -1264,7 +1265,12 @@ function CajaNubeApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <CajaNubeApp />
+      <div className="h-dvh flex flex-col overflow-hidden bg-slate-50">
+        <UpdateBanner />
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <CajaNubeApp />
+        </div>
+      </div>
     </ErrorBoundary>
   );
 }
