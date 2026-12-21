@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Barcode,
   Cable,
   CheckCircle2,
@@ -21,6 +22,13 @@ import {
   type DriverConnection,
   type DriverOS,
 } from '../lib/printerDrivers';
+import {
+  DEFAULT_QZ_PRINTER_NAME,
+  buildQzTestTicketText,
+  loadQzTraySettings,
+  printPlainTextWithQzTray,
+  saveQzTraySettings,
+} from '../lib/qzTray';
 import { getReceiptColumns } from '../lib/receiptShare';
 import { getPrintAdaptersStatus } from '../lib/thermalPrintAdapter';
 import {
@@ -60,6 +68,13 @@ export function PrinterSettingsPanel({
   const [osFilter, setOsFilter] = useState<'todos' | DriverOS>('todos');
   const [connFilter, setConnFilter] = useState<'todos' | DriverConnection>('todos');
   const [savedMsg, setSavedMsg] = useState('');
+  const initialQz = useMemo(() => loadQzTraySettings(), []);
+  const [qzEnabled, setQzEnabled] = useState(initialQz.enabled);
+  const [qzPrinterName, setQzPrinterName] = useState(initialQz.printerName);
+  const [qzTesting, setQzTesting] = useState(false);
+  const [qzNotice, setQzNotice] = useState<{ text: string; type: 'success' | 'warning' } | null>(
+    null
+  );
 
   useEffect(() => {
     setDraft(settings);
@@ -81,17 +96,58 @@ export function PrinterSettingsPanel({
 
   const previewClasses = getReceiptStyleClasses(draft);
   const previewCols = getReceiptColumns(draft.paperSize);
-  const printAdapters = useMemo(() => getPrintAdaptersStatus(), []);
+  const printAdapters = useMemo(() => getPrintAdaptersStatus(), [qzEnabled]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const savedQz = saveQzTraySettings({
+      enabled: qzEnabled,
+      printerName: qzPrinterName,
+    });
+    setQzPrinterName(savedQz.printerName);
     await onSave(draft);
     setSavedMsg('Configuración de impresora guardada para tu usuario.');
     setTimeout(() => setSavedMsg(''), 3500);
   };
 
-  const handleTestPrint = () => {
+  const handleQzTestPrint = async () => {
     playPrintTone(draft.printToneSound, draft.soundVolume);
+    const savedQz = saveQzTraySettings({
+      enabled: qzEnabled,
+      printerName: qzPrinterName,
+    });
+    setQzPrinterName(savedQz.printerName);
+    setQzTesting(true);
+    setQzNotice(null);
+    try {
+      const payload = buildQzTestTicketText(business.name, savedQz.printerName);
+      const res = await printPlainTextWithQzTray(payload, savedQz.printerName);
+      setQzNotice({
+        type: 'success',
+        text: `Ticket de prueba enviado directo a "${res.printerName}" vía QZ Tray (ISO-8859-1, 48 cols).`,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'QZ Tray no está conectado.';
+      setQzNotice({
+        type: 'warning',
+        text: `QZ Tray apagado o sin conexión (${detail}). Se abrió window.print() como respaldo.`,
+      });
+      window.print();
+    } finally {
+      setQzTesting(false);
+    }
+  };
+
+  const handleTestPrint = () => {
+    if (qzEnabled) {
+      void handleQzTestPrint();
+      return;
+    }
+    playPrintTone(draft.printToneSound, draft.soundVolume);
+    setQzNotice({
+      type: 'warning',
+      text: 'QZ Tray está apagado. Se abrió la impresión del sistema (window.print()) como respaldo.',
+    });
     window.print();
   };
 
@@ -282,6 +338,95 @@ export function PrinterSettingsPanel({
                 className="w-4 h-4 accent-teal-700"
               />
             </label>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Imprimir directo con QZ Tray</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Envía tickets ESC/POS silenciosos (ISO-8859-1, 48 cols) sin cuadro de Windows.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={qzEnabled}
+                aria-label="Imprimir directo con QZ Tray"
+                onClick={() => {
+                  const next = !qzEnabled;
+                  setQzEnabled(next);
+                  saveQzTraySettings({ enabled: next, printerName: qzPrinterName });
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-1 ${
+                  qzEnabled ? 'bg-teal-700' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    qzEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="pr-qz-printer">
+                  Nombre de impresora (80 mm)
+                </label>
+                <input
+                  id="pr-qz-printer"
+                  type="text"
+                  value={qzPrinterName}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setQzPrinterName(value);
+                    saveQzTraySettings({ enabled: qzEnabled, printerName: value });
+                  }}
+                  onBlur={() => {
+                    if (!qzPrinterName.trim()) {
+                      setQzPrinterName(DEFAULT_QZ_PRINTER_NAME);
+                      saveQzTraySettings({
+                        enabled: qzEnabled,
+                        printerName: DEFAULT_QZ_PRINTER_NAME,
+                      });
+                    }
+                  }}
+                  placeholder={DEFAULT_QZ_PRINTER_NAME}
+                  className="w-full min-h-[42px] px-3 rounded-lg border border-slate-300 bg-white text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  disabled={qzTesting}
+                  onClick={() => void handleQzTestPrint()}
+                  className="w-full min-h-[42px] px-3.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-100 disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4 text-teal-700 shrink-0" />
+                  <span>{qzTesting ? 'Conectando QZ Tray...' : 'Probar impresión QZ Tray'}</span>
+                </button>
+              </div>
+            </div>
+
+            {qzNotice && (
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs flex items-start gap-2 ${
+                  qzNotice.type === 'warning'
+                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                    : 'bg-teal-50 border-teal-200 text-teal-900'
+                }`}
+              >
+                {qzNotice.type === 'warning' ? (
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700 mt-0.5" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-teal-700 mt-0.5" />
+                )}
+                <span>{qzNotice.text}</span>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2.5 pt-2">

@@ -1,4 +1,9 @@
 import { formatDateTime, formatMoney } from './format';
+import {
+  buildQzPlainTextReceipt,
+  loadQzTraySettings,
+  printPlainTextWithQzTray,
+} from './qzTray';
 import { getReceiptColumns } from './receiptShare';
 import {
   PAYMENT_LABELS,
@@ -59,13 +64,14 @@ declare global {
     qz?: {
       websocket?: {
         isActive?: () => boolean;
-        connect?: () => Promise<void>;
+        connect?: (opts?: Record<string, unknown>) => Promise<void>;
       };
       configs?: {
         create?: (printer: string, opts?: Record<string, unknown>) => unknown;
       };
       printers?: {
         getDefault?: () => Promise<string>;
+        find?: (query?: string) => Promise<string | string[]>;
       };
       print?: (config: unknown, data: unknown[]) => Promise<void>;
     };
@@ -360,42 +366,33 @@ export const ElectronUsbAdapter: ThermalPrintAdapter = {
 export const QzTrayAdapter: ThermalPrintAdapter = {
   id: 'qz_tray',
   name: 'QZ Tray (PC)',
-  platformLabel: 'PC · USB / LAN',
+  platformLabel: 'PC · USB / LAN (80 mm)',
   recommendedPaper: '80 mm (48 cols)',
   isSilent: true,
-  description: 'Impresión silenciosa ESC/POS en impresoras USB o de red mediante QZ Tray local.',
-  isAvailable: () =>
-    typeof window !== 'undefined' &&
-    typeof window.qz?.print === 'function' &&
-    typeof window.qz?.configs?.create === 'function',
+  description:
+    'Impresión silenciosa ESC/POS en texto plano (ISO-8859-1, 48 cols) mediante QZ Tray local.',
+  isAvailable: () => {
+    if (typeof window === 'undefined' || isAndroidPlatform()) return false;
+    const cfg = loadQzTraySettings();
+    return cfg.enabled || Boolean(window.qz?.print);
+  },
   print: async (job) => {
-    const qz = window.qz;
-    if (!qz?.print || !qz.configs?.create || !qz.printers?.getDefault) {
-      return {
-        ok: false,
-        adapterId: 'qz_tray',
-        message: 'QZ Tray no está conectado.',
-        usedFallback: true,
-      };
-    }
+    const qzSettings = loadQzTraySettings();
     try {
-      if (qz.websocket?.isActive && !qz.websocket.isActive() && qz.websocket.connect) {
-        await qz.websocket.connect();
-      }
-      const printerName = await qz.printers.getDefault();
-      const config = qz.configs.create(printerName);
-      const base64 = bytesToBase64(buildEscPosReceiptBytes(job));
-      await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'base64', data: base64 }]);
+      const plainTicket = buildQzPlainTextReceipt(job);
+      const res = await printPlainTextWithQzTray(plainTicket, qzSettings.printerName);
       return {
         ok: true,
         adapterId: 'qz_tray',
-        message: `Ticket enviado silenciosamente vía QZ Tray (${printerName}).`,
+        message: `Ticket enviado directo a "${res.printerName}" vía QZ Tray.`,
       };
     } catch (err) {
+      const detail = err instanceof Error ? err.message : 'QZ Tray no está conectado.';
       return {
         ok: false,
         adapterId: 'qz_tray',
-        message: err instanceof Error ? err.message : 'Error al imprimir con QZ Tray.',
+        usedFallback: true,
+        message: `No se pudo conectar con QZ Tray (${detail}).`,
       };
     }
   },
@@ -509,8 +506,9 @@ export function getRecommendedPrintAdapter(): ThermalPrintAdapter {
     if (AndroidRawBtAdapter.isAvailable()) return AndroidRawBtAdapter;
     return BrowserPrintAdapter;
   }
+  const qzSettings = loadQzTraySettings();
+  if (qzSettings.enabled) return QzTrayAdapter;
   if (ElectronUsbAdapter.isAvailable()) return ElectronUsbAdapter;
-  if (QzTrayAdapter.isAvailable()) return QzTrayAdapter;
   return BrowserPrintAdapter;
 }
 
@@ -518,14 +516,29 @@ export async function executeSilentOrBrowserPrint(
   job: ThermalPrintJob
 ): Promise<ThermalPrintResult> {
   const preferred = getRecommendedPrintAdapter();
+  if (preferred.id === 'browser') {
+    window.print();
+    const qzSettings = loadQzTraySettings();
+    const isDesktop = !isAndroidPlatform();
+    return {
+      ok: true,
+      adapterId: 'browser',
+      usedFallback: isDesktop && !qzSettings.enabled,
+      message:
+        isDesktop && !qzSettings.enabled
+          ? 'QZ Tray está desactivado. Se abrió la impresión del sistema (window.print()) como respaldo.'
+          : 'Diálogo de impresión del sistema abierto.',
+    };
+  }
+
   const result = await preferred.print(job);
-  if (!result.ok && preferred.id !== 'browser') {
+  if (!result.ok) {
     window.print();
     return {
       ok: true,
       adapterId: 'browser',
       usedFallback: true,
-      message: `${result.message} Se abrió la impresión del navegador como respaldo.`,
+      message: `${result.message} Se usó window.print() como respaldo.`,
     };
   }
   return result;

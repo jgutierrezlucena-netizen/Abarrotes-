@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Ban, Bluetooth, Download, FileCode2, MessageCircle, Printer, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Ban,
+  Bluetooth,
+  Download,
+  FileCode2,
+  MessageCircle,
+  Printer,
+  X,
+} from 'lucide-react';
 import { playPrintTone } from '../lib/audio';
 import { formatDateTime, formatMoney } from '../lib/format';
 import {
@@ -115,8 +124,10 @@ export function ReceiptModal({
     getReceiptStyleClasses(cfg);
 
   const cols = getReceiptColumns(cfg.paperSize);
-  const activeAdapter = useMemo(() => getRecommendedPrintAdapter(), []);
-  const [printStatus, setPrintStatus] = useState('');
+  const activeAdapter = getRecommendedPrintAdapter();
+  const [printNotice, setPrintNotice] = useState<{ message: string; isWarning: boolean } | null>(
+    null
+  );
   const [printing, setPrinting] = useState(false);
 
   const printJob = useMemo(
@@ -141,11 +152,14 @@ export function ReceiptModal({
   const handlePrint = async () => {
     playPrintTone(cfg.printToneSound, cfg.soundVolume);
     setPrinting(true);
-    setPrintStatus('');
+    setPrintNotice(null);
     try {
       const result = await executeSilentOrBrowserPrint(printJob);
       if (result.adapterId !== 'browser' || result.usedFallback) {
-        setPrintStatus(result.message);
+        setPrintNotice({
+          message: result.message,
+          isWarning: Boolean(result.usedFallback),
+        });
       }
     } finally {
       setPrinting(false);
@@ -158,7 +172,10 @@ export function ReceiptModal({
 
   const handleDownloadEscPos = () => {
     downloadEscPosReceiptBin(printJob);
-    setPrintStatus(`Archivo ESC/POS (${cols} cols) descargado.`);
+    setPrintNotice({
+      message: `Archivo ESC/POS (${cols} cols) descargado.`,
+      isWarning: false,
+    });
   };
 
   return (
@@ -366,10 +383,19 @@ export function ReceiptModal({
         </div>
 
         <div className="no-print p-4 border-t border-slate-200 space-y-2">
-          {printStatus && (
-            <p className="text-[11px] text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1.5">
-              {printStatus}
-            </p>
+          {printNotice && (
+            <div
+              className={`text-[11px] rounded-lg border px-2.5 py-2 flex items-start gap-2 ${
+                printNotice.isWarning
+                  ? 'text-amber-900 bg-amber-50 border-amber-300'
+                  : 'text-teal-800 bg-teal-50 border-teal-200'
+              }`}
+            >
+              {printNotice.isWarning && (
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700 mt-0.5" />
+              )}
+              <span>{printNotice.message}</span>
+            </div>
           )}
           <div className="flex gap-2">
             <button
