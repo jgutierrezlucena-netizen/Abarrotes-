@@ -1,5 +1,7 @@
 import { version as currentAppVersion } from '../../package.json';
 
+export const CURRENT_APP_VERSION = currentAppVersion;
+
 export interface UpdateInfo {
   version: string;
   url: string;

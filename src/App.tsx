@@ -46,6 +46,7 @@ import { VerifyEmailScreen } from './components/VerifyEmailScreen';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { hasRolePermission, isSuperAdmin, toDate } from './lib/format';
+import { CURRENT_APP_VERSION } from './services/updateChecker';
 import {
   DEFAULT_USER_SETTINGS,
   ROLE_LABELS,
@@ -967,7 +968,7 @@ function CajaNubeApp() {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-slate-800">
+        <div className="p-3 border-t border-slate-800 space-y-2">
           <button
             type="button"
             onClick={() => void signOut(auth)}
@@ -976,6 +977,9 @@ function CajaNubeApp() {
             <LogOut className="w-4 h-4 shrink-0" />
             <span>Cerrar sesión</span>
           </button>
+          <p className="px-3 text-[11px] text-slate-500 font-mono tabular-nums">
+            Versión v{CURRENT_APP_VERSION}
+          </p>
         </div>
       </aside>
 
@@ -1190,7 +1194,8 @@ function CajaNubeApp() {
               <div>
                 <p className="text-sm font-semibold text-slate-900">{business.name}</p>
                 <p className="text-xs text-slate-500">
-                  {currentMember.displayName} · {ROLE_LABELS[currentMember.role]}
+                  {currentMember.displayName} · {ROLE_LABELS[currentMember.role]} ·{' '}
+                  <span className="font-mono tabular-nums">v{CURRENT_APP_VERSION}</span>
                 </p>
               </div>
               <button

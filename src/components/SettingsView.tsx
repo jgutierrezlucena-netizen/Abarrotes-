@@ -24,6 +24,7 @@ import {
   parseProductsFromCSV,
 } from '../lib/exports';
 import { formatDateTime, formatMoney, hasRolePermission, makeSafeId, round2 } from '../lib/format';
+import { CURRENT_APP_VERSION } from '../services/updateChecker';
 import {
   type BackupRecord,
   type Business,
@@ -444,6 +445,10 @@ export function SettingsView({
       </section>
         </>
       )}
+
+      <p className="pt-1 text-xs text-slate-500 font-mono tabular-nums">
+        CajaNube POS · Versión v{CURRENT_APP_VERSION}
+      </p>
     </div>
   );
 }

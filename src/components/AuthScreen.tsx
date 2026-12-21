@@ -18,6 +18,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
+import { CURRENT_APP_VERSION } from '../services/updateChecker';
 import { PWAInstallButton } from './PWAInstallButton';
 
 type AuthMode = 'login' | 'register' | 'reset';
@@ -437,6 +438,9 @@ export function AuthScreen() {
               )}
             </div>
           </div>
+          <p className="mt-4 text-center text-xs text-slate-500 font-mono tabular-nums">
+            CajaNube POS · Versión v{CURRENT_APP_VERSION}
+          </p>
         </div>
       </main>
     </div>
