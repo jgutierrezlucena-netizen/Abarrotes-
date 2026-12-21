@@ -21,7 +21,7 @@ interface GitHubReleaseResponse {
 }
 
 const GITHUB_LATEST_RELEASE_URL =
-  'https://api.github.com/repos/jgutierrezlucena-netizen/NOMBRE-DEL-REPO/releases/latest';
+  'https://api.github.com/repos/jgutierrezlucena-netizen/Abarrotes-/releases/latest';
 
 interface ParsedSemver {
   major: number;

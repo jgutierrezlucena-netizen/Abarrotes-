@@ -43,18 +43,29 @@ export function UpdateBanner() {
 
   useEffect(() => {
     let cancelled = false;
+    let checkedSuccessfully = false;
 
     const runCheck = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const result = await checkForUpdates();
+      checkedSuccessfully = true;
       if (cancelled || !result) return;
       if (isVersionPostponed(result.version)) return;
       setUpdate(result);
     };
 
+    const handleOnline = () => {
+      if (!checkedSuccessfully) {
+        void runCheck();
+      }
+    };
+
     void runCheck();
+    window.addEventListener('online', handleOnline);
 
     return () => {
       cancelled = true;
+      window.removeEventListener('online', handleOnline);
     };
   }, []);
 
