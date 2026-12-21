@@ -1,7 +1,7 @@
 {
   "name": "cajanube-pos",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "CajaNube POS - Punto de venta e inventario para PC y Android",
   "author": "CajaNube POS",
   "type": "module",
