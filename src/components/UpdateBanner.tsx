@@ -84,7 +84,7 @@ export function UpdateBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="no-print shrink-0 bg-slate-900 text-slate-100 border-b border-slate-800 px-4 py-2 flex items-center justify-between gap-3 text-xs"
+      className="no-print relative z-20 shrink-0 bg-slate-900 text-slate-100 border-b border-slate-800 px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5 text-xs"
     >
       <div className="flex items-center gap-2 min-w-0">
         <span className="font-medium text-slate-100 truncate">

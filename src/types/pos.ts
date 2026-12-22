@@ -103,6 +103,8 @@ export interface Product {
   minStock: number;
   supplier: string;
   active: boolean;
+  orderNumber?: number;
+  pendingSync?: boolean;
   createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;

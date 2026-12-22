@@ -8,6 +8,7 @@
 5. **Integridad Temporal y Claves Estrictas**: `createdAt` y `updatedAt` se validan contra `request.time`. Toda operación `create` exige `hasAll` y `hasOnly`; toda operación `update` restringe campos con `affectedKeys().hasOnly(...)`.
 6. **Correos Verificados**: Toda escritura de negocio exige `request.auth.token.email_verified == true`.
 7. **List Queries Seguras**: `businessInvites` y `userProfiles` restringen `allow list` a `resource.data` propio.
+8. **Secuencia Monotónica de SKUs**: `/businesses/{businessId}/counters/products` exige `lastSeq == existing().lastSeq + 1` en actualización y rol `canManageInventory`.
 
 ## 2. Dirty Dozen Payloads (deben devolver PERMISSION_DENIED)
 1. Shadow field en `userProfiles` (`{ ..., isAdmin: true }`).

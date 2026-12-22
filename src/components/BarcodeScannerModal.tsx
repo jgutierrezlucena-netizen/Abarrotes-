@@ -6,6 +6,8 @@ import type { ScanToneSound } from '../types/pos';
 
 interface BarcodeScannerModalProps {
   title?: string;
+  subtitle?: string;
+  formats?: Html5QrcodeSupportedFormats[];
   scanTone?: ScanToneSound;
   soundVolume?: number;
   vibrateOnScan?: boolean;
@@ -13,8 +15,20 @@ interface BarcodeScannerModalProps {
   onClose: () => void;
 }
 
+const DEFAULT_FORMATS: Html5QrcodeSupportedFormats[] = [
+  Html5QrcodeSupportedFormats.EAN_13,
+  Html5QrcodeSupportedFormats.EAN_8,
+  Html5QrcodeSupportedFormats.UPC_A,
+  Html5QrcodeSupportedFormats.UPC_E,
+  Html5QrcodeSupportedFormats.CODE_128,
+  Html5QrcodeSupportedFormats.CODE_39,
+  Html5QrcodeSupportedFormats.QR_CODE,
+];
+
 export function BarcodeScannerModal({
   title = 'Escanear código de barras',
+  subtitle = 'Apunta la cámara al código de barras (EAN-13, UPC, Code-128 o QR).',
+  formats,
   scanTone = 'bip_agudo',
   soundVolume = 65,
   vibrateOnScan = true,
@@ -26,6 +40,9 @@ export function BarcodeScannerModal({
   const [active, setActive] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const handledRef = useRef(false);
+  const onDetectedRef = useRef(onDetected);
+  onDetectedRef.current = onDetected;
+  const formatsRef = useRef(formats || DEFAULT_FORMATS);
 
   useEffect(() => {
     let mounted = true;
@@ -34,15 +51,7 @@ export function BarcodeScannerModal({
     const start = async () => {
       try {
         const scanner = new Html5Qrcode(regionId, {
-          formatsToSupport: [
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.EAN_8,
-            Html5QrcodeSupportedFormats.UPC_A,
-            Html5QrcodeSupportedFormats.UPC_E,
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.CODE_39,
-            Html5QrcodeSupportedFormats.QR_CODE,
-          ],
+          formatsToSupport: formatsRef.current,
           verbose: false,
         });
         scannerRef.current = scanner;
@@ -61,7 +70,7 @@ export function BarcodeScannerModal({
               .stop()
               .catch(() => undefined)
               .finally(() => {
-                onDetected(clean);
+                onDetectedRef.current(clean);
               });
           },
           () => {
@@ -87,7 +96,7 @@ export function BarcodeScannerModal({
         void instance.stop().catch(() => undefined);
       }
     };
-    }, [onDetected, scanTone, soundVolume, vibrateOnScan]);
+  }, [scanTone, soundVolume, vibrateOnScan]);
 
   function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -132,9 +141,7 @@ export function BarcodeScannerModal({
             )}
           </div>
 
-          <p className="text-xs text-slate-500 text-center">
-            Apunta la cámara al código de barras (EAN-13, UPC, Code-128 o QR).
-          </p>
+          <p className="text-xs text-slate-500 text-center">{subtitle}</p>
 
           <form onSubmit={handleManualSubmit} className="flex gap-2">
             <input

@@ -3,6 +3,8 @@ import {
   buildQzPlainTextReceipt,
   loadQzTraySettings,
   printPlainTextWithQzTray,
+  printVisualImageWithQzTray,
+  renderVisualReceiptBase64,
 } from './qzTray';
 import { getReceiptColumns } from './receiptShare';
 import {
@@ -367,10 +369,10 @@ export const QzTrayAdapter: ThermalPrintAdapter = {
   id: 'qz_tray',
   name: 'QZ Tray (PC)',
   platformLabel: 'PC · USB / LAN (80 mm)',
-  recommendedPaper: '80 mm (48 cols)',
+  recommendedPaper: '80 mm (576 px / 48 cols)',
   isSilent: true,
   description:
-    'Impresión silenciosa ESC/POS en texto plano (ISO-8859-1, 48 cols) mediante QZ Tray local.',
+    'Impresión silenciosa vía QZ Tray en imagen B/N de alto contraste (576 px) o texto plano ESC/POS (ISO-8859-1, 48 cols).',
   isAvailable: () => {
     if (typeof window === 'undefined' || isAndroidPlatform()) return false;
     const cfg = loadQzTraySettings();
@@ -379,12 +381,25 @@ export const QzTrayAdapter: ThermalPrintAdapter = {
   print: async (job) => {
     const qzSettings = loadQzTraySettings();
     try {
+      if (qzSettings.useVisualDesign) {
+        const base64Png = await renderVisualReceiptBase64(job);
+        const res = await printVisualImageWithQzTray(
+          base64Png,
+          qzSettings.printerName,
+          job.settings.copies || 1
+        );
+        return {
+          ok: true,
+          adapterId: 'qz_tray',
+          message: `Ticket enviado en diseño visual (576 px B/N) a "${res.printerName}" vía QZ Tray.`,
+        };
+      }
       const plainTicket = buildQzPlainTextReceipt(job);
       const res = await printPlainTextWithQzTray(plainTicket, qzSettings.printerName);
       return {
         ok: true,
         adapterId: 'qz_tray',
-        message: `Ticket enviado directo a "${res.printerName}" vía QZ Tray.`,
+        message: `Ticket enviado en texto ESC/POS (ISO-8859-1, 48 cols) a "${res.printerName}" vía QZ Tray.`,
       };
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'QZ Tray no está conectado.';

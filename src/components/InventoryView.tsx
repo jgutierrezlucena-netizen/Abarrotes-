@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import {
   deleteDoc,
   doc,
@@ -11,6 +12,8 @@ import {
 import {
   ArrowLeftRight,
   Barcode,
+  Camera,
+  CloudOff,
   FileSpreadsheet,
   FileText,
   Minus,
@@ -38,6 +41,15 @@ import {
 } from '../lib/format';
 import { getSampleProductsForMode } from '../lib/sampleCatalog';
 import {
+  findDuplicateProduct,
+  formatCorrelativeSku,
+  getMaxOrderNumber,
+  loadPendingProducts,
+  registerProductWithSequence,
+  savePendingProducts,
+  updatePendingProductItem,
+} from '../services/productRegistration';
+import {
   STOCK_MOVEMENT_LABELS,
   UNIT_LABELS,
   type Business,
@@ -57,6 +69,8 @@ interface InventoryViewProps {
   products: Product[];
   categories: CategoryRecord[];
   stockMovements?: StockMovement[];
+  pendingOfflineCount?: number;
+  onPendingProductsChanged?: () => void;
 }
 
 interface ProductFormState {
@@ -92,12 +106,21 @@ const EMPTY_FORM: ProductFormState = {
 
 const ALL_UNITS = Object.keys(UNIT_LABELS) as ProductUnit[];
 
+const PRODUCT_CAMERA_FORMATS: Html5QrcodeSupportedFormats[] = [
+  Html5QrcodeSupportedFormats.EAN_13,
+  Html5QrcodeSupportedFormats.EAN_8,
+  Html5QrcodeSupportedFormats.UPC_A,
+  Html5QrcodeSupportedFormats.CODE_128,
+];
+
 export function InventoryView({
   business,
   member,
   products,
   categories,
   stockMovements = [],
+  pendingOfflineCount = 0,
+  onPendingProductsChanged,
 }: InventoryViewProps) {
   const canWrite = hasRolePermission(member.role, 'inventory_write');
   const canDelete = hasRolePermission(member.role, 'inventory_delete');
@@ -126,8 +149,13 @@ export function InventoryView({
   const [kardexSupplier, setKardexSupplier] = useState('');
   const [kardexReason, setKardexReason] = useState('');
   const [kardexSaving, setKardexSaving] = useState(false);
+  const [duplicateQty, setDuplicateQty] = useState('1');
+  const [addingDuplicateStock, setAddingDuplicateStock] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  const barcodeInputRef = useRef<HTMLInputElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -152,12 +180,34 @@ export function InventoryView({
     return { total: products.length, totalValue, lowStock, outOfStock };
   }, [products]);
 
+  const nextSkuPreview = useMemo(
+    () => formatCorrelativeSku(getMaxOrderNumber(products) + 1),
+    [products]
+  );
+
+  const duplicateMatch = useMemo(() => {
+    if (!modalOpen) return null;
+    return findDuplicateProduct({
+      products,
+      barcode: form.barcode,
+      sku: form.sku,
+      excludeId: form.id,
+    });
+  }, [modalOpen, products, form.barcode, form.sku, form.id]);
+
+  const editingProduct = useMemo(
+    () => (form.id ? products.find((p) => p.id === form.id) || null : null),
+    [products, form.id]
+  );
+
   const openCreate = (prefillBarcode = '') => {
     setForm({
       ...EMPTY_FORM,
       barcode: prefillBarcode,
+      sku: '',
       category: business.categoryMode === 'ferreteria' ? 'ferreteria' : 'abarrotes',
     });
+    setDuplicateQty('1');
     setError('');
     setModalOpen(true);
   };
@@ -178,13 +228,67 @@ export function InventoryView({
       minStock: String(p.minStock),
       supplier: p.supplier,
     });
+    setDuplicateQty('1');
     setError('');
     setModalOpen(true);
   };
 
+  async function handleDuplicateAddStock() {
+    if (!canWrite || !duplicateMatch) return;
+    const target = duplicateMatch.product;
+    const qty = round2(Math.max(0.01, Number(duplicateQty) || 1));
+    setAddingDuplicateStock(true);
+    setError('');
+    try {
+      if (target.pendingSync) {
+        updatePendingProductItem(business.id, target.id, (item) => ({
+          ...item,
+          draft: {
+            ...item.draft,
+            stock: round2(item.draft.stock + qty),
+          },
+        }));
+        onPendingProductsChanged?.();
+      } else {
+        await updateDoc(doc(db, 'businesses', business.id, 'products', target.id), {
+          stock: increment(qty),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setNotice(
+        `Se sumaron +${formatNumber(qty)} ${UNIT_LABELS[target.unit]} a "${target.name}".`
+      );
+      setModalOpen(false);
+    } catch (err) {
+      try {
+        handleFirestoreError(
+          err,
+          OperationType.UPDATE,
+          `businesses/${business.id}/products/${target.id}`
+        );
+      } catch {
+        setError('No se pudo sumar stock al producto existente.');
+      }
+    } finally {
+      setAddingDuplicateStock(false);
+    }
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!canWrite) return;
+
+    const existingDuplicate = findDuplicateProduct({
+      products,
+      barcode: form.barcode,
+      sku: form.sku,
+      excludeId: form.id,
+    });
+    if (existingDuplicate) {
+      setError('');
+      return;
+    }
+
     const name = form.name.trim();
     if (!name) {
       setError('Ingresa el nombre del producto.');
@@ -202,47 +306,78 @@ export function InventoryView({
     setError('');
     try {
       if (form.id) {
-        const ref = doc(db, 'businesses', business.id, 'products', form.id);
-        await updateDoc(ref, {
-          barcode: form.barcode.trim().slice(0, 64),
-          sku: form.sku.trim().slice(0, 40),
-          name: name.slice(0, 140),
-          category: form.category,
-          subcategory,
-          unit: form.unit,
-          costPrice,
-          salePrice,
-          wholesalePrice,
-          stock,
-          minStock,
-          supplier: form.supplier.trim().slice(0, 120),
-          active: true,
-          updatedAt: serverTimestamp(),
-        });
-        setNotice('Producto actualizado.');
+        if (editingProduct?.pendingSync) {
+          updatePendingProductItem(business.id, form.id, (item) => ({
+            ...item,
+            draft: {
+              barcode: form.barcode.trim().slice(0, 64),
+              customSku:
+                form.sku.trim() === item.tempSku ? '' : form.sku.trim().slice(0, 40),
+              name: name.slice(0, 140),
+              category: form.category,
+              subcategory,
+              unit: form.unit,
+              costPrice,
+              salePrice,
+              wholesalePrice,
+              stock,
+              minStock,
+              supplier: form.supplier.trim().slice(0, 120),
+            },
+          }));
+          onPendingProductsChanged?.();
+          setNotice('Producto pendiente actualizado en cola local.');
+        } else {
+          const ref = doc(db, 'businesses', business.id, 'products', form.id);
+          await updateDoc(ref, {
+            barcode: form.barcode.trim().slice(0, 64),
+            sku: form.sku.trim().slice(0, 40),
+            name: name.slice(0, 140),
+            category: form.category,
+            subcategory,
+            unit: form.unit,
+            costPrice,
+            salePrice,
+            wholesalePrice,
+            stock,
+            minStock,
+            supplier: form.supplier.trim().slice(0, 120),
+            active: true,
+            updatedAt: serverTimestamp(),
+          });
+          setNotice('Producto actualizado.');
+        }
       } else {
-        const productId = makeSafeId('prod');
-        const ref = doc(db, 'businesses', business.id, 'products', productId);
-        await setDoc(ref, {
+        const res = await registerProductWithSequence({
           businessId: business.id,
-          barcode: form.barcode.trim().slice(0, 64),
-          sku: form.sku.trim().slice(0, 40),
-          name: name.slice(0, 140),
-          category: form.category,
-          subcategory,
-          unit: form.unit,
-          costPrice,
-          salePrice,
-          wholesalePrice,
-          stock,
-          minStock,
-          supplier: form.supplier.trim().slice(0, 120),
-          active: true,
-          createdBy: member.uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+          uid: member.uid,
+          existingMaxOrderNumber: getMaxOrderNumber(products),
+          draft: {
+            barcode: form.barcode.trim().slice(0, 64),
+            customSku: form.sku.trim().slice(0, 40),
+            name: name.slice(0, 140),
+            category: form.category,
+            subcategory,
+            unit: form.unit,
+            costPrice,
+            salePrice,
+            wholesalePrice,
+            stock,
+            minStock,
+            supplier: form.supplier.trim().slice(0, 120),
+          },
         });
-        setNotice('Producto agregado al inventario.');
+
+        if (res.mode === 'queued_offline') {
+          onPendingProductsChanged?.();
+          setNotice(
+            `Sin internet: "${name}" guardado en cola local (${res.sku}). Su SKU correlativo se asignará al sincronizar.`
+          );
+        } else {
+          setNotice(
+            `Producto agregado al inventario (${res.sku}${res.orderNumber ? ` · Orden #${res.orderNumber}` : ''}).`
+          );
+        }
       }
       setModalOpen(false);
     } catch (err) {
@@ -322,6 +457,17 @@ export function InventoryView({
 
   async function handleQuickStock(product: Product, delta: number) {
     if (!canWrite) return;
+    if (product.pendingSync) {
+      updatePendingProductItem(business.id, product.id, (item) => ({
+        ...item,
+        draft: {
+          ...item.draft,
+          stock: round2(item.draft.stock + delta),
+        },
+      }));
+      onPendingProductsChanged?.();
+      return;
+    }
     try {
       await updateDoc(doc(db, 'businesses', business.id, 'products', product.id), {
         stock: increment(delta),
@@ -334,6 +480,13 @@ export function InventoryView({
 
   async function handleDelete(product: Product) {
     if (!canDelete) return;
+    if (product.pendingSync) {
+      const queue = loadPendingProducts(business.id).filter((q) => q.tempId !== product.id);
+      savePendingProducts(business.id, queue);
+      onPendingProductsChanged?.();
+      setNotice(`Se quitó "${product.name}" de la cola local.`);
+      return;
+    }
     try {
       await deleteDoc(doc(db, 'businesses', business.id, 'products', product.id));
       setNotice(`Se eliminó "${product.name}".`);
@@ -618,6 +771,19 @@ export function InventoryView({
         </div>
       </div>
 
+      {pendingOfflineCount > 0 && (
+        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-center gap-2">
+          <CloudOff className="w-4 h-4 shrink-0 text-amber-700" />
+          <span>
+            {pendingOfflineCount}{' '}
+            {pendingOfflineCount === 1
+              ? 'producto guardado en cola local con SKU temporal.'
+              : 'productos guardados en cola local con SKU temporal.'}{' '}
+            Su correlativo definitivo se asignará al volver el internet.
+          </span>
+        </div>
+      )}
+
       {notice && (
         <div className="rounded-lg bg-teal-50 border border-teal-200 px-3.5 py-2.5 text-xs text-teal-900 flex items-center justify-between">
           <span>{notice}</span>
@@ -798,7 +964,17 @@ export function InventoryView({
                         </td>
                         <td className="py-3 px-4 hidden md:table-cell font-mono text-xs text-slate-600">
                           {p.barcode || '—'}
-                          {p.sku && <span className="block text-slate-400">{p.sku}</span>}
+                          {p.sku && (
+                            <span className="block text-slate-400">
+                              {p.sku}
+                              {p.orderNumber ? ` · #${p.orderNumber}` : ''}
+                            </span>
+                          )}
+                          {p.pendingSync && (
+                            <span className="block text-[10px] text-amber-700 font-sans">
+                              Pendiente sync (temporal)
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 hidden sm:table-cell text-xs text-slate-600">
                           {getCategoryLabel(p.category, categories)}
@@ -925,11 +1101,124 @@ export function InventoryView({
             </div>
 
             <div className="p-5 overflow-y-auto space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="prod-barcode">
+                    Código de barras
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      ref={barcodeInputRef}
+                      id="prod-barcode"
+                      type="text"
+                      autoFocus={!form.id}
+                      maxLength={64}
+                      value={form.barcode}
+                      onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          nameInputRef.current?.focus();
+                        }
+                      }}
+                      placeholder="Escanea o escribe el código"
+                      className="flex-1 min-w-0 min-h-[42px] px-3 rounded-lg border border-slate-300 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setScannerTarget('form')}
+                      className="min-h-[42px] px-3 rounded-lg bg-slate-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                      aria-label="Cámara"
+                    >
+                      <Camera className="w-4 h-4" />
+                      <span>Cámara</span>
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="prod-sku">
+                    SKU / Clave interna
+                    {editingProduct?.orderNumber ? ` (Orden #${editingProduct.orderNumber})` : ''}
+                  </label>
+                  <input
+                    id="prod-sku"
+                    type="text"
+                    maxLength={40}
+                    value={form.sku}
+                    onChange={(e) => setForm({ ...form, sku: e.target.value })}
+                    placeholder={!form.id ? `Automático (${nextSkuPreview})` : 'SKU-000001'}
+                    className="w-full min-h-[42px] px-3 rounded-lg border border-slate-300 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  />
+                </div>
+              </div>
+
+              {duplicateMatch && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50/90 p-3.5 space-y-2.5">
+                  <div>
+                    <p className="text-xs font-semibold text-amber-900">
+                      Producto ya registrado (coincide{' '}
+                      {duplicateMatch.matchedBy === 'both'
+                        ? 'código de barras y SKU'
+                        : duplicateMatch.matchedBy === 'barcode'
+                        ? 'código de barras'
+                        : 'SKU'}
+                      )
+                    </p>
+                    <p className="text-sm font-semibold text-slate-900 mt-0.5">
+                      {duplicateMatch.product.name}
+                    </p>
+                    <p className="text-xs font-mono text-slate-600 mt-0.5">
+                      {duplicateMatch.product.barcode
+                        ? `Cód: ${duplicateMatch.product.barcode}`
+                        : 'Sin código'}{' '}
+                      · SKU: {duplicateMatch.product.sku || '—'} · Stock:{' '}
+                      <strong className="text-slate-900">
+                        {formatNumber(duplicateMatch.product.stock)}{' '}
+                        {UNIT_LABELS[duplicateMatch.product.unit]}
+                      </strong>{' '}
+                      · {formatMoney(duplicateMatch.product.salePrice, business.currency)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.1"
+                        value={duplicateQty}
+                        onChange={(e) => setDuplicateQty(e.target.value)}
+                        aria-label="Cantidad a sumar"
+                        className="w-20 min-h-[36px] px-2.5 rounded-lg border border-amber-300 bg-white text-xs font-mono tabular-nums text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        disabled={addingDuplicateStock}
+                        onClick={() => void handleDuplicateAddStock()}
+                        className="min-h-[36px] px-3 rounded-lg bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 disabled:opacity-60 inline-flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Sumar stock</span>
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(duplicateMatch.product)}
+                      className="min-h-[36px] px-3 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 inline-flex items-center gap-1"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Abrir para editar</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="prod-name">
                   Nombre del producto *
                 </label>
                 <input
+                  ref={nameInputRef}
                   id="prod-name"
                   type="text"
                   required
@@ -939,47 +1228,6 @@ export function InventoryView({
                   placeholder="Ej. Martillo 16 oz / Leche entera 1 L"
                   className="w-full min-h-[42px] px-3 rounded-lg border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="prod-barcode">
-                    Código de barras
-                  </label>
-                  <div className="flex gap-1.5">
-                    <input
-                      id="prod-barcode"
-                      type="text"
-                      maxLength={64}
-                      value={form.barcode}
-                      onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-                      placeholder="7501000111201"
-                      className="flex-1 min-w-0 min-h-[42px] px-3 rounded-lg border border-slate-300 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setScannerTarget('form')}
-                      className="min-w-[42px] min-h-[42px] rounded-lg bg-slate-900 text-white inline-flex items-center justify-center hover:bg-slate-800"
-                      aria-label="Escanear código"
-                    >
-                      <Barcode className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="prod-sku">
-                    SKU / Clave interna
-                  </label>
-                  <input
-                    id="prod-sku"
-                    type="text"
-                    maxLength={40}
-                    value={form.sku}
-                    onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                    placeholder="FE-101"
-                    className="w-full min-h-[42px] px-3 rounded-lg border border-slate-300 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
-                  />
-                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1152,8 +1400,8 @@ export function InventoryView({
               </button>
               <button
                 type="submit"
-                disabled={saving}
-                className="flex-1 min-h-[44px] rounded-lg bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 disabled:opacity-60"
+                disabled={saving || Boolean(duplicateMatch)}
+                className="flex-1 min-h-[44px] rounded-lg bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 disabled:opacity-50"
               >
                 {saving ? 'Guardando...' : form.id ? 'Guardar cambios' : 'Crear producto'}
               </button>
@@ -1412,9 +1660,21 @@ export function InventoryView({
 
       {scannerTarget && (
         <BarcodeScannerModal
+          title={
+            scannerTarget === 'form'
+              ? 'Leer código de barras'
+              : 'Escanear código de barras'
+          }
+          subtitle={
+            scannerTarget === 'form'
+              ? 'Apunta la cámara al código (EAN-13, EAN-8, UPC-A o Code 128).'
+              : undefined
+          }
+          formats={scannerTarget === 'form' ? PRODUCT_CAMERA_FORMATS : undefined}
           onDetected={(code) => {
             if (scannerTarget === 'form') {
               setForm((prev) => ({ ...prev, barcode: code }));
+              setTimeout(() => nameInputRef.current?.focus(), 60);
             } else {
               const found = products.find(
                 (p) => p.barcode.toLowerCase() === code.toLowerCase()

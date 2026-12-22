@@ -27,7 +27,7 @@
 }
 
 .pt-safe {
-  padding-top: env(safe-area-inset-top);
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 /* Smooth scrollbar */

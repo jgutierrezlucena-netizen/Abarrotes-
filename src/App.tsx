@@ -46,6 +46,13 @@ import { VerifyEmailScreen } from './components/VerifyEmailScreen';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { hasRolePermission, isSuperAdmin, toDate } from './lib/format';
+import {
+  getMaxOrderNumber,
+  loadPendingProducts,
+  pendingItemToProduct,
+  syncPendingProductsQueue,
+  type PendingProductQueueItem,
+} from './services/productRegistration';
 import { CURRENT_APP_VERSION } from './services/updateChecker';
 import {
   DEFAULT_USER_SETTINGS,
@@ -198,6 +205,7 @@ function CajaNubeApp() {
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [hasPendingWrites, setHasPendingWrites] = useState(false);
+  const [pendingProducts, setPendingProducts] = useState<PendingProductQueueItem[]>([]);
 
   const [activeView, setActiveView] = useState<AppView>('pos');
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
@@ -229,6 +237,7 @@ function CajaNubeApp() {
         setTaxDocuments([]);
         setMemberships([]);
         setUserSettings(null);
+        setPendingProducts([]);
       }
     });
     return unsub;
@@ -825,6 +834,70 @@ function CajaNubeApp() {
     [sessions]
   );
 
+  // Load offline pending products for active business and auto-sync when online
+  useEffect(() => {
+    if (!businessId) {
+      setPendingProducts([]);
+      return;
+    }
+    setPendingProducts(loadPendingProducts(businessId));
+  }, [businessId]);
+
+  useEffect(() => {
+    if (
+      !isOnline ||
+      !authReady ||
+      !user ||
+      !user.emailVerified ||
+      !businessId ||
+      !currentMember?.active
+    ) {
+      return;
+    }
+    const canWriteInventory =
+      isSuperAdmin(user.email) ||
+      isSelfSystemAdmin ||
+      hasRolePermission(currentMember.role, 'inventory_write');
+    if (!canWriteInventory || pendingProducts.length === 0) return;
+
+    let cancelled = false;
+    const runSync = async () => {
+      try {
+        const res = await syncPendingProductsQueue({
+          businessId,
+          uid: user.uid,
+          existingMaxOrderNumber: getMaxOrderNumber(products),
+        });
+        if (!cancelled) {
+          setPendingProducts(res.remaining);
+        }
+      } catch {
+        // Keep queue intact for next retry
+      }
+    };
+    void runSync();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isOnline,
+    authReady,
+    user,
+    businessId,
+    currentMember,
+    isSelfSystemAdmin,
+    pendingProducts.length,
+    products,
+  ]);
+
+  const mergedProducts = useMemo(() => {
+    if (pendingProducts.length === 0) return products;
+    return [...pendingProducts.map(pendingItemToProduct), ...products].sort((a, b) =>
+      a.name.localeCompare(b.name, 'es')
+    );
+  }, [pendingProducts, products]);
+
   // Loading state
   if (!authReady || bootLoading) {
     return (
@@ -1009,27 +1082,31 @@ function CajaNubeApp() {
               className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
                 !isOnline
                   ? 'text-amber-700'
-                  : hasPendingWrites
+                  : hasPendingWrites || pendingProducts.length > 0
                   ? 'text-teal-700'
                   : 'text-green-700'
               }`}
               title={
                 !isOnline
                   ? 'Trabajando sin conexión. Los datos se subirán automáticamente al volver la red.'
-                  : hasPendingWrites
+                  : hasPendingWrites || pendingProducts.length > 0
                   ? 'Sincronizando cambios pendientes...'
                   : 'Conectado y sincronizado en la nube'
               }
             >
               {!isOnline ? (
                 <CloudOff className="w-4 h-4 shrink-0" />
-              ) : hasPendingWrites ? (
+              ) : hasPendingWrites || pendingProducts.length > 0 ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
               ) : (
                 <Wifi className="w-4 h-4 shrink-0" />
               )}
               <span className="hidden sm:inline">
-                {!isOnline ? 'Modo offline' : hasPendingWrites ? 'Sincronizando' : 'En línea'}
+                {!isOnline
+                  ? 'Modo offline'
+                  : hasPendingWrites || pendingProducts.length > 0
+                  ? 'Sincronizando'
+                  : 'En línea'}
               </span>
             </div>
 
@@ -1047,7 +1124,7 @@ function CajaNubeApp() {
             <POSView
               business={business}
               member={currentMember}
-              products={products}
+              products={mergedProducts}
               categories={categories}
               customers={customers}
               terminals={paymentTerminals}
@@ -1064,9 +1141,13 @@ function CajaNubeApp() {
             <InventoryView
               business={business}
               member={currentMember}
-              products={products}
+              products={mergedProducts}
               categories={categories}
               stockMovements={stockMovements}
+              pendingOfflineCount={pendingProducts.length}
+              onPendingProductsChanged={() => {
+                if (businessId) setPendingProducts(loadPendingProducts(businessId));
+              }}
             />
           )}
           {activeView === 'customers' && (
@@ -1123,7 +1204,7 @@ function CajaNubeApp() {
               user={user}
               business={business}
               member={currentMember}
-              products={products}
+              products={mergedProducts}
               sales={sales}
               sessions={sessions}
               backups={backups}
@@ -1135,7 +1216,7 @@ function CajaNubeApp() {
               taxConfig={taxConfig}
               taxDocuments={taxDocuments}
               isOnline={isOnline}
-              hasPendingWrites={hasPendingWrites}
+              hasPendingWrites={hasPendingWrites || pendingProducts.length > 0}
               userSettings={effectiveSettings}
               onSaveUserSettings={handleSaveUserSettings}
               savingSettings={savingSettings}
@@ -1270,9 +1351,9 @@ function CajaNubeApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <div className="h-dvh flex flex-col overflow-hidden bg-slate-50">
+      <div className="h-dvh flex flex-col overflow-hidden bg-white pt-safe">
         <UpdateBanner />
-        <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50">
           <CajaNubeApp />
         </div>
       </div>

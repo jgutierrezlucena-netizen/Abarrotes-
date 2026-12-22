@@ -85,11 +85,24 @@
         "minStock": { "type": "number" },
         "supplier": { "type": "string", "maxLength": 120 },
         "active": { "type": "boolean" },
+        "orderNumber": { "type": "number" },
         "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["businessId", "barcode", "sku", "name", "category", "unit", "costPrice", "salePrice", "stock", "minStock", "supplier", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ProductCounter": {
+      "title": "ProductCounter",
+      "description": "Atomic sequence counter for correlative product SKUs and order numbers per business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastSeq": { "type": "number" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "lastSeq", "updatedBy", "updatedAt"]
     },
     "Sale": {
       "title": "Sale",
@@ -457,6 +470,10 @@
     "/businesses/{businessId}/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
       "description": "Product inventory catalog for the business."
+    },
+    "/businesses/{businessId}/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/ProductCounter" },
+      "description": "Sequential registration counters (e.g. counters/products) for correlative SKUs."
     },
     "/businesses/{businessId}/sales/{saleId}": {
       "schema": { "$ref": "#/entities/Sale" },

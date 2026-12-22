@@ -21,12 +21,29 @@ import { playScanTone, triggerScanVibration } from '../lib/audio';
 import {
   buildCategoryList,
   formatMoney,
+  formatNumber,
   getCategoryLabel,
   getTodayDateKey,
   makeFolio,
   makeSafeId,
   round2,
 } from '../lib/format';
+
+function formatPriceCLP(amount: number, currency = 'CLP'): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  const code = (currency || 'CLP').toUpperCase();
+  const locale = code === 'CLP' ? 'es-CL' : 'es-MX';
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(safe);
+  } catch {
+    return `$${safe.toLocaleString('es-CL')}`;
+  }
+}
 import {
   PAYMENT_LABELS,
   TAX_ID_LABEL_BY_COUNTRY,
@@ -1065,8 +1082,8 @@ export function POSView({
           )}
         </div>
 
-        {/* Product Grid */}
-        <div className="flex-1 overflow-y-auto p-4 pb-24 lg:pb-6">
+        {/* Product List (Compact Rows) */}
+        <div className="flex-1 overflow-y-auto px-3 py-2.5 sm:p-4 pb-36 lg:pb-6">
           {activeProducts.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-xl p-10 text-center max-w-md mx-auto mt-6">
               <Barcode className="w-9 h-9 text-slate-300 mx-auto mb-3" />
@@ -1087,62 +1104,90 @@ export function POSView({
               No hay productos que coincidan con tu búsqueda.
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div className="bg-white border border-slate-200 rounded-[8px] overflow-hidden divide-y divide-slate-200">
               {filteredProducts.map((product) => {
                 const isLow = product.stock <= product.minStock && product.stock > 0;
                 const isOut = product.stock <= 0;
                 const inCart = cart.find((c) => c.productId === product.id);
+                const categoryName = getCategoryLabel(product.category, categories);
+                const codeLabel = product.barcode || product.sku || 'Sin código';
                 return (
-                  <button
+                  <div
                     key={product.id}
-                    type="button"
-                    onClick={() => addProductToCart(product)}
-                    className={`text-left bg-white border rounded-xl p-4 transition-colors flex flex-col justify-between gap-3 min-h-[112px] ${
-                      inCart
-                        ? 'border-teal-600 bg-teal-50/40'
-                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                    className={`min-h-[56px] max-h-[64px] px-[12px] py-[8px] rounded-[8px] flex items-center justify-between gap-2.5 transition-colors ${
+                      inCart ? 'bg-teal-50/50' : 'bg-white hover:bg-slate-50/80'
                     }`}
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                        <span>{getCategoryLabel(product.category, categories)}</span>
-                        <span className="font-mono truncate max-w-[120px]">
-                          {product.barcode || product.sku || 'Sin código'}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-sm font-semibold text-slate-900 leading-snug line-clamp-2">
+                    <button
+                      type="button"
+                      onClick={() => addProductToCart(product)}
+                      className="flex-1 min-w-0 text-left focus:outline-none"
+                    >
+                      <p className="text-[14px] font-semibold text-slate-900 leading-tight truncate">
                         {product.name}
                       </p>
-                    </div>
-
-                    <div className="flex items-end justify-between gap-2">
-                      <span
-                        className={`text-xs font-medium tabular-nums ${
-                          isOut
-                            ? 'text-red-700'
+                      <p className="mt-0.5 text-[11px] text-slate-500 leading-tight truncate tabular-nums">
+                        <span>{categoryName}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span className="font-mono">{codeLabel}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span
+                          className={
+                            isOut
+                              ? 'text-red-700 font-medium'
+                              : isLow
+                              ? 'text-amber-700 font-medium'
+                              : 'text-slate-500'
+                          }
+                        >
+                          {isOut
+                            ? 'Agotado'
                             : isLow
-                            ? 'text-amber-700'
-                            : 'text-slate-500'
-                        }`}
-                      >
-                        {isOut
-                          ? 'Agotado'
-                          : isLow
-                          ? `Stock bajo · ${product.stock} ${UNIT_LABELS[product.unit]}`
-                          : `Stock ${product.stock} ${UNIT_LABELS[product.unit]}`}
-                      </span>
-                      <div className="text-right shrink-0">
-                        {inCart && (
-                          <span className="block text-[11px] font-semibold text-teal-700 tabular-nums">
-                            {inCart.quantity} en ticket
-                          </span>
-                        )}
-                        <span className="text-base font-bold font-mono tabular-nums text-slate-900">
-                          {formatMoney(product.salePrice, business.currency)}
+                            ? `Bajo ${formatNumber(product.stock)} ${UNIT_LABELS[product.unit]}`
+                            : `Stock ${formatNumber(product.stock)} ${UNIT_LABELS[product.unit]}`}
                         </span>
-                      </div>
+                      </p>
+                    </button>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 whitespace-nowrap">
+                        {formatPriceCLP(product.salePrice, business.currency)}
+                      </span>
+
+                      {inCart ? (
+                        <div className="inline-flex items-center border border-teal-600/40 bg-white rounded-[8px] overflow-hidden shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(product.id, inCart.quantity - 1)}
+                            className="w-7 h-7 flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                            aria-label={`Quitar uno de ${product.name}`}
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="min-w-[24px] px-1 text-center text-xs font-bold font-mono tabular-nums text-teal-800">
+                            {formatNumber(inCart.quantity)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(product.id, inCart.quantity + 1)}
+                            className="w-7 h-7 flex items-center justify-center text-teal-700 hover:bg-teal-50"
+                            aria-label={`Agregar uno más de ${product.name}`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => addProductToCart(product)}
+                          className="w-8 h-8 rounded-[8px] bg-teal-700 text-white hover:bg-teal-800 inline-flex items-center justify-center shrink-0 transition-colors"
+                          aria-label={`Agregar ${product.name}`}
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -1155,21 +1200,36 @@ export function POSView({
         {renderCartPanel()}
       </aside>
 
-      {/* Mobile Floating Cart Bar (above bottom tab bar) */}
-      {cart.length > 0 && !mobileCartOpen && (
-        <div className="lg:hidden fixed bottom-[72px] left-3 right-3 z-30">
+      {/* Mobile Fixed Bottom Checkout Bar (above bottom tab bar) */}
+      {!mobileCartOpen && (
+        <div className="lg:hidden fixed bottom-16 left-0 right-0 z-30 bg-white border-t border-slate-200 px-3 py-2 shadow-[0_-2px_10px_rgba(15,23,42,0.06)] flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setMobileCartOpen(true)}
-            className="w-full min-h-[48px] px-4 rounded-xl bg-teal-700 text-white shadow-lg flex items-center justify-between text-sm font-semibold"
+            onClick={() => {
+              if (cart.length > 0) setMobileCartOpen(true);
+            }}
+            className="min-w-0 text-left flex-1 focus:outline-none"
           >
-            <span className="inline-flex items-center gap-2 tabular-nums">
-              <ShoppingCart className="w-4 h-4" />
-              <span>Ver ticket ({totals.itemCount})</span>
+            <span className="block text-[11px] text-slate-500 leading-tight tabular-nums">
+              {cart.length > 0
+                ? `Total · ${formatNumber(totals.itemCount)} ${totals.itemCount === 1 ? 'artículo' : 'artículos'} · Ver ticket`
+                : 'Total del ticket'}
             </span>
-            <span className="font-mono tabular-nums">
-              {formatMoney(totals.total, business.currency)}
+            <span className="block text-base font-bold font-mono tabular-nums text-slate-900 leading-tight">
+              {business.currency.toUpperCase() === 'CLP'
+                ? formatPriceCLP(totals.total, business.currency)
+                : formatMoney(totals.total, business.currency)}
             </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={cart.length === 0 || processing}
+            onClick={() => setMobileCartOpen(true)}
+            className="min-h-[42px] px-5 rounded-[8px] bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 disabled:opacity-45 shrink-0 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <ShoppingCart className="w-4 h-4 shrink-0" />
+            <span>Cobrar</span>
           </button>
         </div>
       )}

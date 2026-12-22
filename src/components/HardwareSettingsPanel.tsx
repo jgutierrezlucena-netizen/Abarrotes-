@@ -27,6 +27,8 @@ import {
   buildQzTestTicketText,
   loadQzTraySettings,
   printPlainTextWithQzTray,
+  printVisualImageWithQzTray,
+  renderVisualTestTicketBase64,
   saveQzTraySettings,
 } from '../lib/qzTray';
 import { getReceiptColumns } from '../lib/receiptShare';
@@ -71,6 +73,7 @@ export function PrinterSettingsPanel({
   const initialQz = useMemo(() => loadQzTraySettings(), []);
   const [qzEnabled, setQzEnabled] = useState(initialQz.enabled);
   const [qzPrinterName, setQzPrinterName] = useState(initialQz.printerName);
+  const [qzUseVisualDesign, setQzUseVisualDesign] = useState(initialQz.useVisualDesign);
   const [qzTesting, setQzTesting] = useState(false);
   const [qzNotice, setQzNotice] = useState<{ text: string; type: 'success' | 'warning' } | null>(
     null
@@ -103,6 +106,7 @@ export function PrinterSettingsPanel({
     const savedQz = saveQzTraySettings({
       enabled: qzEnabled,
       printerName: qzPrinterName,
+      useVisualDesign: qzUseVisualDesign,
     });
     setQzPrinterName(savedQz.printerName);
     await onSave(draft);
@@ -115,17 +119,31 @@ export function PrinterSettingsPanel({
     const savedQz = saveQzTraySettings({
       enabled: qzEnabled,
       printerName: qzPrinterName,
+      useVisualDesign: qzUseVisualDesign,
     });
     setQzPrinterName(savedQz.printerName);
     setQzTesting(true);
     setQzNotice(null);
     try {
-      const payload = buildQzTestTicketText(business.name, savedQz.printerName);
-      const res = await printPlainTextWithQzTray(payload, savedQz.printerName);
-      setQzNotice({
-        type: 'success',
-        text: `Ticket de prueba enviado directo a "${res.printerName}" vía QZ Tray (ISO-8859-1, 48 cols).`,
-      });
+      if (savedQz.useVisualDesign) {
+        const base64Png = await renderVisualTestTicketBase64(
+          business,
+          draft,
+          savedQz.printerName
+        );
+        const res = await printVisualImageWithQzTray(base64Png, savedQz.printerName, 1);
+        setQzNotice({
+          type: 'success',
+          text: `Ticket de prueba visual enviado a "${res.printerName}" vía QZ Tray (576 px B/N alto contraste).`,
+        });
+      } else {
+        const payload = buildQzTestTicketText(business.name, savedQz.printerName);
+        const res = await printPlainTextWithQzTray(payload, savedQz.printerName);
+        setQzNotice({
+          type: 'success',
+          text: `Ticket de prueba ESC/POS enviado a "${res.printerName}" vía QZ Tray (ISO-8859-1, 48 cols).`,
+        });
+      }
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'QZ Tray no está conectado.';
       setQzNotice({
@@ -345,7 +363,7 @@ export function PrinterSettingsPanel({
               <div>
                 <p className="text-sm font-semibold text-slate-900">Imprimir directo con QZ Tray</p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Envía tickets ESC/POS silenciosos (ISO-8859-1, 48 cols) sin cuadro de Windows.
+                  Envía tickets directo a tu térmica de 80 mm sin abrir el cuadro de Windows.
                 </p>
               </div>
               <button
@@ -356,7 +374,11 @@ export function PrinterSettingsPanel({
                 onClick={() => {
                   const next = !qzEnabled;
                   setQzEnabled(next);
-                  saveQzTraySettings({ enabled: next, printerName: qzPrinterName });
+                  saveQzTraySettings({
+                    enabled: next,
+                    printerName: qzPrinterName,
+                    useVisualDesign: qzUseVisualDesign,
+                  });
                 }}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-1 ${
                   qzEnabled ? 'bg-teal-700' : 'bg-slate-300'
@@ -366,6 +388,42 @@ export function PrinterSettingsPanel({
                   aria-hidden="true"
                   className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
                     qzEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200/80">
+              <div>
+                <p className="text-sm font-medium text-slate-900">
+                  Usar diseño visual (más oscuro y fiel)
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Renderiza en blanco y negro de alto contraste (576 px) respetando tono, grosor y márgenes; si se apaga, usa ESC/POS con doble pasada.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={qzUseVisualDesign}
+                aria-label="Usar diseño visual (más oscuro y fiel)"
+                onClick={() => {
+                  const nextVisual = !qzUseVisualDesign;
+                  setQzUseVisualDesign(nextVisual);
+                  saveQzTraySettings({
+                    enabled: qzEnabled,
+                    printerName: qzPrinterName,
+                    useVisualDesign: nextVisual,
+                  });
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-1 ${
+                  qzUseVisualDesign ? 'bg-teal-700' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    qzUseVisualDesign ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </button>
@@ -383,7 +441,11 @@ export function PrinterSettingsPanel({
                   onChange={(e) => {
                     const value = e.target.value;
                     setQzPrinterName(value);
-                    saveQzTraySettings({ enabled: qzEnabled, printerName: value });
+                    saveQzTraySettings({
+                      enabled: qzEnabled,
+                      printerName: value,
+                      useVisualDesign: qzUseVisualDesign,
+                    });
                   }}
                   onBlur={() => {
                     if (!qzPrinterName.trim()) {
@@ -391,6 +453,7 @@ export function PrinterSettingsPanel({
                       saveQzTraySettings({
                         enabled: qzEnabled,
                         printerName: DEFAULT_QZ_PRINTER_NAME,
+                        useVisualDesign: qzUseVisualDesign,
                       });
                     }
                   }}

@@ -150,7 +150,7 @@ service cloud.firestore {
 
     function isValidProduct(data) {
       return data.keys().hasAll(['businessId', 'barcode', 'sku', 'name', 'category', 'unit', 'costPrice', 'salePrice', 'stock', 'minStock', 'supplier', 'active', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['businessId', 'barcode', 'sku', 'name', 'category', 'subcategory', 'unit', 'costPrice', 'salePrice', 'wholesalePrice', 'stock', 'minStock', 'supplier', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['businessId', 'barcode', 'sku', 'name', 'category', 'subcategory', 'unit', 'costPrice', 'salePrice', 'wholesalePrice', 'stock', 'minStock', 'supplier', 'active', 'orderNumber', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.businessId)
         && data.barcode is string && data.barcode.size() <= 64
         && data.sku is string && data.sku.size() <= 40
@@ -165,8 +165,18 @@ service cloud.firestore {
         && isNonNegNumber(data.minStock) && data.minStock <= 1000000
         && data.supplier is string && data.supplier.size() <= 120
         && data.active is bool
+        && (!('orderNumber' in data) || (data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 100000000))
         && isValidId(data.createdBy)
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductCounter(data) {
+      return data.keys().hasAll(['businessId', 'lastSeq', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['businessId', 'lastSeq', 'updatedBy', 'updatedAt'])
+        && isValidId(data.businessId)
+        && data.lastSeq is int && data.lastSeq >= 1 && data.lastSeq <= 100000000
+        && isValidId(data.updatedBy)
         && data.updatedAt is timestamp;
     }
 
@@ -691,6 +701,32 @@ service cloud.firestore {
           && isValidId(businessId)
           && isValidId(productId)
           && (isBusinessAdmin(businessId) || hasRole(businessId, ['gerente']));
+      }
+
+      // --- Product Sequence Counters Subcollection (counters/products) ---
+      match /counters/{counterId} {
+        allow get: if isValidId(businessId) && counterId == 'products' && (isActiveMember(businessId) || isAdmin());
+        allow list: if isValidId(businessId) && (isActiveMember(businessId) || isAdmin()) && resource.data.businessId == businessId;
+        allow create: if isVerified()
+          && isValidId(businessId)
+          && counterId == 'products'
+          && isValidProductCounter(incoming())
+          && incoming().businessId == businessId
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().lastSeq >= 1
+          && canManageInventory(businessId);
+        allow update: if isVerified()
+          && isValidId(businessId)
+          && counterId == 'products'
+          && isValidProductCounter(incoming())
+          && incoming().businessId == existing().businessId
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().lastSeq == existing().lastSeq + 1
+          && canManageInventory(businessId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['lastSeq', 'updatedBy', 'updatedAt']);
+        allow delete: if isAdmin();
       }
 
       // --- Sales Subcollection ---
