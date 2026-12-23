@@ -1,73 +1,159 @@
-name: Build Android Debug APK
+name: Build CajaNube POS Android APK
 
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
+  push:
+    branches: ["main"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: 20
 
-      - name: Set up Java 21
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          distribution: temurin
+          java-version: "21"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Read version from package.json
+        id: pkg
+        run: |
+          VERSION=$(node -p "require('./package.json').version.trim().replace(/^v/i, '')")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --legacy-peer-deps
-          else
-            npm install --legacy-peer-deps
-          fi
+        run: npm install --legacy-peer-deps
 
       - name: Build web app
         run: npm run build
+        env:
+          VITE_BASE: ./
 
-      - name: Sync Capacitor Android
-        run: npx cap sync android
-
-      - name: Ensure debug.keystore exists
+      - name: Add and sync Capacitor Android
         run: |
-          mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            keytool -genkeypair -v \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Generate Android app icon
+        run: |
+          if [ -f "assets/icon.png" ]; then
+            cp assets/icon.png assets/icon-only.png
+            npx --yes @capacitor/assets generate --android
           fi
 
-      - name: Build debug APK
-        working-directory: android
+      - name: Configure versionCode and APK signing
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_VERSION_NAME: ${{ steps.pkg.outputs.version }}
+          APP_VERSION_CODE: ${{ github.run_number }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
 
-      - name: Upload app-debug.apk artifact
+            const gradlePath = path.join("android", "app", "build.gradle");
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+
+            const versionCode = Number(process.env.APP_VERSION_CODE || 1);
+            const versionName = (process.env.APP_VERSION_NAME || "1.0.0").replace(/"/g, "");
+
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+            gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+
+            const ksB64 = (process.env.KEYSTORE_BASE64 || "").replace(/\s+/g, "");
+            const ksPass = process.env.KEYSTORE_PASSWORD || "";
+            const keyAlias = process.env.KEY_ALIAS || "";
+            const keyPass = process.env.KEY_PASSWORD || "";
+            const hasSigningSecrets = Boolean(ksB64 && ksPass && keyAlias && keyPass);
+
+            if (hasSigningSecrets) {
+              const ksPath = path.join("android", "app", "release.keystore");
+              fs.writeFileSync(ksPath, Buffer.from(ksB64, "base64"));
+
+              const signingBlock = [
+                "    signingConfigs {",
+                "        release {",
+                "            storeFile file(\"release.keystore\")",
+                "            storePassword System.getenv(\"KEYSTORE_PASSWORD\")",
+                "            keyAlias System.getenv(\"KEY_ALIAS\")",
+                "            keyPassword System.getenv(\"KEY_PASSWORD\")",
+                "        }",
+                "    }"
+              ].join("\n");
+
+              if (!gradle.includes("signingConfigs {")) {
+                gradle = gradle.replace("    buildTypes {", `${signingBlock}\n    buildTypes {`);
+              }
+
+              if (!gradle.includes("signingConfig signingConfigs.release")) {
+                gradle = gradle.replace(
+                  /buildTypes\s*\{\s*release\s*\{/,
+                  "buildTypes {\n        release {\n            signingConfig signingConfigs.release"
+                );
+              }
+            }
+
+            fs.writeFileSync(gradlePath, gradle, "utf8");
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `signed_release=${hasSigningSecrets ? "true" : "false"}\n`
+            );
+          '
+
+      - name: Build Android APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p android-dist
+          VERSION="${{ steps.pkg.outputs.version }}"
+          cd android
+          chmod +x gradlew
+          if [ "${{ steps.signing.outputs.signed_release }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+            APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+            cp "$APK_SRC" "../android-dist/CajaNubePOS-v${VERSION}.apk"
+          else
+            ./gradlew assembleDebug --no-daemon
+            APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+            cp "$APK_SRC" "../android-dist/CajaNubePOS-v${VERSION}-debug.apk"
+          fi
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          name: CajaNubePOS-Android-APK
+          path: android-dist/*.apk
+
+      - name: Check if GitHub Release needs APK
+        id: release_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.pkg.outputs.tag }}"
+          if gh release view "$TAG" --json assets -q ".assets[].name" 2>/dev/null | grep -q ".
