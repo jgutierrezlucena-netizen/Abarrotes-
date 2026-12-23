@@ -134,6 +134,8 @@ jobs:
           VERSION="${{ steps.pkg.outputs.version }}"
           cd android
           chmod +x gradlew
+          echo "Largo de KEY_ALIAS: ${#KEY_ALIAS}"
+          keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASSWORD" | grep -i "PrivateKeyEntry" || true
           if [ "${{ steps.signing.outputs.signed_release }}" = "true" ]; then
             ./gradlew assembleRelease --no-daemon
             APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
@@ -156,4 +158,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.pkg.outputs.tag }}"
-          if gh release view "$TAG" --json assets -q ".assets[].name" 2>/dev/null | grep -q ".
+          if gh release view "$TAG" --json assets -q ".assets[].name" 2>/dev/null | grep -q ".apk"; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish APK to GitHub Release
+        if: steps.release_check.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: CajaNube POS ${{ steps.pkg.outputs.tag }}
+          files: android-dist/*.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+          generate_release_notes: true
+          overwrite_files: true
